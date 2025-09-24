@@ -1,0 +1,11 @@
+# Ignore Python cache directories
+__pycache__/
+*.py[cod]
+
+# Ignore virtual environment directories (e.g., venv, .venv, env)
+venv/
+.venv/
+env/
+
+# Ignore environment variable files
+.env
