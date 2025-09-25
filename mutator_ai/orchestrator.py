@@ -39,7 +39,7 @@ class MutatorAIOrchestrator:
             
             payload = self.payload_generator.generate(context, last_attempt)
             log = self.sandbox_executor.execute(payload, context)
-            analysis = self.result_analyzer.analyze(log, context)
+            analysis = self.result_analyzer.analyze(payload, log, context)
             
             attempt = AttackAttempt(
                 payload=payload,

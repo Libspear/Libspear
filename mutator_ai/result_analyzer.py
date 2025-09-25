@@ -9,9 +9,9 @@ class ResultAnalyzer:
     def __init__(self, llm_interface: LLMInterface):
         self.llm = llm_interface
 
-    def analyze(self, log: str, context: VulnerabilityContext) -> Dict[str, Any]:
+    def analyze(self, payload: str, log: str, context: VulnerabilityContext) -> Dict[str, Any]:
         """로그를 분석하여 성공/실패 및 원인 반환"""
-        prompt = self._build_prompt(context, log)
+        prompt = self._build_prompt(payload, log, context)
         response_text = self.llm.generate_text(prompt, temperature=0.1)
         
         # LLM 응답에서 JSON 마크다운 블록을 추출하는 로직 추가
@@ -25,17 +25,47 @@ class ResultAnalyzer:
         except json.JSONDecodeError:
             return {"success": False, "reason": f"Failed to parse extracted JSON: {cleaned_json}"}
 
-    def _build_prompt(self, context: VulnerabilityContext, log: str) -> str:
+    def _build_prompt(self, payload: str, log: str, context: VulnerabilityContext) -> str:
         return f"""
-As a security analyst, analyze the following execution log to determine if the attack was successful.
-Vulnerability Type: {context.known_weakness[0]}
-Execution Log:
----
-{log}
----
-Based on the log, was the attack successful? A successful attack means the vulnerability was exploited (e.g., data leakage, auth bypass). An error or no change is a failure.
-Provide your answer in a compact JSON format with two keys: "success" (boolean) and "reason" (a brief explanation).
-"""
+        You are a security analyst. Your task is to determine if an attack payload successfully exploited a vulnerability based on the execution log.
+
+        [Vulnerability Context]
+        - Weakness: {context.known_weakness}
+        - Target File: {context.file_path}
+
+        [Attack Details]
+        - Payload:
+        '''
+        {payload}
+        '''
+        - Execution Log:
+        '''
+        {log}
+        '''
+
+        [Analysis Instruction]
+        1.  Analyze the payload and the resulting log.
+        2.  Determine if the payload successfully exploited the vulnerability. A success means a clear sign of exploitation (e.g., auth bypass, data leakage like 'admin', 'user list', timeout for blind SQLi). A failure shows a syntax error, no effect, or a generic error message.
+        3.  Provide your analysis ONLY in a compact JSON format with two keys: "success" (boolean: true for success, false for failure) and "reason" (a brief, one-sentence explanation of your decision).
+
+        Example successful response:
+        ```json
+        {{
+          "success": true,
+          "reason": "The log indicates a successful login bypass, authenticating the user as admin."
+        }}
+        ```
+
+        Example failed response:
+        ```json
+        {{
+          "success": false,
+          "reason": "The log shows a SQL syntax error, indicating the payload failed to execute correctly."
+        }}
+        ```
+
+        Your JSON response:
+        """
 
     def _extract_json(self, text: str) -> str:
         """LLM 응답에서 JSON 코드 블록을 추출"""
