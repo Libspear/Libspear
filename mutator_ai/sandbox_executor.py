@@ -4,10 +4,9 @@ from .llm_interface import LLMInterface
 class SandboxExecutor:
     """LLM을 사용하여 샌드박스 실행을 시뮬레이션"""
 
-    def __init__(self):
-        """LLM 인터페이스를 초기화합니다."""
-        # LLMInterface는 API 키를 환경 변수에서 자동으로 로드합니다.
-        self.llm = LLMInterface()
+    def __init__(self, llm_interface: LLMInterface):
+        """LLM 인터페이스를 주입받습니다."""
+        self.llm = llm_interface
 
     def _create_prompt(self, payload: str, context: VulnerabilityContext) -> str:
         """LLM에게 보낼 프롬프트를 생성합니다."""
@@ -19,6 +18,13 @@ class SandboxExecutor:
         - 알려진 취약점: {context.known_weakness}
         - 함수명: {context.function_name}
         - 분석 대상 파일: {context.file_path}
+        - 관련 코드 내용:
+        ```
+        {context.code_context.get('before', '')}
+        // Sink Line
+        {context.code_context.get('sinkLine', '')}
+        {context.code_context.get('after', '')}
+        ```
 
         [실행할 페이로드]
         {payload}

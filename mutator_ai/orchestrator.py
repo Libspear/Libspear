@@ -17,7 +17,7 @@ class MutatorAIOrchestrator:
         self.llm_interface = LLMInterface(api_key=os.getenv("LLM_API_KEY"))
         self.payload_generator = PayloadGenerator(self.llm_interface)
         self.result_analyzer = ResultAnalyzer(self.llm_interface)
-        self.sandbox_executor = SandboxExecutor()
+        self.sandbox_executor = SandboxExecutor(self.llm_interface)
 
     def run_attack_simulation(self, codeql_json: Dict[str, Any]) -> AttackResult:
         """하나의 취약점에 대한 공격 시뮬레이션 실행"""
