@@ -21,6 +21,7 @@ class AttackAttempt:
     is_successful: bool = False
     execution_log: str = ""
     analysis_reason: str = ""
+    simulated_code: str = "" # 시뮬레이션된 전체 코드를 저장
 
 @dataclass
 class AttackResult:

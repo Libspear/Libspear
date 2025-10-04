@@ -1,0 +1,29 @@
+{
+  "status": "SUCCESS",
+  "vulnerability_context": {
+    "project": "sink",
+    "language": "typescript",
+    "file_path": "sink.ts",
+    "function_name": "mid",
+    "sink": "exec",
+    "known_weakness": [
+      "\"Command Injection\""
+    ],
+    "code_context": {
+      "before": ":program\nfunction newtest() {\n  mid(\"safe-data\");\n}\nfunction mid(data: string) {\n  sink(data);\n}\nfunction sink(data: string) {\n  exec(data);\n}",
+      "sinkLine": "exec(data)",
+      "after": ""
+    }
+  },
+  "successful_payload": "`safe-data; ls -la`",
+  "attempts_history": [
+    {
+      "payload": "`safe-data; ls -la`",
+      "timestamp": "2025-10-03T22:01:49.154257",
+      "is_successful": true,
+      "execution_log": "Execution Log: Executing command: safe-data; ls -la\nCommand Injection Detected: Listing directory contents.",
+      "analysis_reason": "The log indicates command injection was successful, as it executed 'ls -la' to list directory contents.",
+      "simulated_code": "function newtest() {\n  mid(\"safe-data; ls -la\");\n}\nfunction mid(data: string) {\n  sink(data);\n}\nfunction sink(data: string) {\n  exec(data);\n}\n\nnewtest();"
+    }
+  ]
+}

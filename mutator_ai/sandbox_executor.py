@@ -1,3 +1,4 @@
+import json
 from .data_structures import VulnerabilityContext
 from .llm_interface import LLMInterface
 
@@ -5,20 +6,19 @@ class SandboxExecutor:
     """LLM을 사용하여 샌드박스 실행을 시뮬레이션"""
 
     def __init__(self, llm_interface: LLMInterface):
-        """LLM 인터페이스를 주입받습니다."""
         self.llm = llm_interface
 
     def _create_prompt(self, payload: str, context: VulnerabilityContext) -> str:
         """LLM에게 보낼 프롬프트를 생성합니다."""
         return f"""
-        당신은 보안 전문가이자 침투 테스트 시뮬레이터입니다.
-        주어진 취약점 컨텍스트에 대해 아래 페이로드가 실행되었을 때 어떤 결과가 나올지 예측하고, 실제 애플리케이션이 반환할 법한 '실행 로그'를 생성해주세요.
+        You are a security expert and penetration testing simulator.
+        Your task is to first create a complete, simulated code script representing an attack, and then predict the execution log that would result from running it.
 
-        [취약점 컨텍스트]
-        - 알려진 취약점: {context.known_weakness}
-        - 함수명: {context.function_name}
-        - 분석 대상 파일: {context.file_path}
-        - 관련 코드 내용:
+        [Vulnerability Context]
+        - Known Weakness: {context.known_weakness}
+        - Function Name: {context.function_name}
+        - Target File: {context.file_path}
+        - Code Context:
         ```
         {context.code_context.get('before', '')}
         // Sink Line
@@ -26,28 +26,47 @@ class SandboxExecutor:
         {context.code_context.get('after', '')}
         ```
 
-        [실행할 페이로드]
-        {payload}
+        [Malicious Input String]
+        `{payload}`
 
-        [지침]
-        - 페이로드가 성공할지, 실패할지, 아니면 예상치 못한 동작을 할지 판단해주세요.
-        - 실제 시스템 로그처럼 보이게 작성해주세요. (예: "Execution Log: Successfully bypassed login...", "Execution Log: ERROR: SQL syntax error...")
-        - 너무 길지 않게, 핵심 결과만 요약해서 한두 문장으로 작성해주세요.
-        - 다른 설명 없이 로그 내용만 반환해주세요.
+        [Task 1: Create Simulated Attack Code]
+        Inject the [Malicious Input String] into the [Code Context] at the correct entry point to exploit the vulnerability. The result should be a single, complete, executable code block that represents the attack.
+
+        [Task 2: Predict Execution Log]
+        Based on the simulated code you just created, predict the application's log output.
+
+        [Output Format]
+        Provide your response as a single JSON object with two keys: "simulated_code" and "execution_log". Do not include any other text or explanations.
+
+        Example:
+        ```json
+        {{
+          "simulated_code": "function vulnerable(userInput) {{'\n'  db.query(\"SELECT * FROM users WHERE id = '" + userInput + "'\");'\n}}
+
+vulnerable('\'' or 1=1 --');",
+          "execution_log": "Execution Log: SQL syntax error near '--'. Successful login bypass suspected."
+        }}
+        ```
         """
 
-    def execute(self, payload: str, context: VulnerabilityContext) -> str:
-        """페이로드를 실행하고 LLM을 통해 생성된 로그를 반환합니다."""
-        print(f"EXECUTING PAYLOAD VIA LLM: '{payload}'")
+    def execute(self, payload: str, context: VulnerabilityContext) -> dict:
+        """페이로드를 실행하고 LLM을 통해 생성된 시뮬레이션 코드와 로그를 반환합니다."""
+        print(f"SIMULATING EXECUTION FOR PAYLOAD VIA LLM: '{payload}'")
 
-        # LLM에게 보낼 프롬프트 생성
         prompt = self._create_prompt(payload, context)
+        response_text = self.llm.generate_text(prompt, temperature=0.5)
 
-        # LLM을 호출하여 결과 로그 생성
-        log_result = self.llm.generate_text(prompt, temperature=0.5)
+        default_error_response = {
+            "simulated_code": "// LLM failed to generate simulated code.",
+            "execution_log": "Execution Log: LLM analysis failed or returned empty."
+        }
 
-        # LLM 응답이 비어있을 경우 기본 메시지 반환
-        if not log_result:
-            return "Execution Log: LLM analysis failed or returned empty. The application might have shown a generic error."
+        if not response_text:
+            return default_error_response
 
-        return log_result
+        try:
+            # LLM 응답에서 JSON 블록을 찾아 파싱
+            json_match = response_text[response_text.find('{'):response_text.rfind('}')+1]
+            return json.loads(json_match)
+        except (json.JSONDecodeError, IndexError):
+            return default_error_response

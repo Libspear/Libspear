@@ -2,26 +2,27 @@ import json
 from dotenv import load_dotenv
 from mutator_ai.orchestrator import MutatorAIOrchestrator
 
-# .env 파일에서 환경 변수를 로드
-load_dotenv()
-
 def main():
     """메인 실행 함수"""
-    # JSON 파일에서 CodeQL 분석 결과를 로드
+    load_dotenv()
+
+    input_file = "Libspear/report/report.json"
+    print(f"Loading analysis results from {input_file}...")
+
     try:
-        with open("codeql_input.json", 'r', encoding='utf-8') as f:
-            codeql_input_json = json.load(f)
+        with open(input_file, 'r', encoding='utf-8') as f:
+            libspear_input_json = json.load(f)
     except FileNotFoundError:
-        print("Error: codeql_input.json not found. Please create it.")
+        print(f"Error: {input_file} not found. Please ensure the file exists.")
         return
     except json.JSONDecodeError:
-        print("Error: Could not decode JSON from codeql_input.json.")
+        print(f"Error: Could not decode JSON from {input_file}.")
         return
 
     print("Starting Mutator AI Attack Simulation...")
-    # Orchestrator는 이제 환경 변수에서 MAX_RETRIES를 자동으로 읽습니다.
     orchestrator = MutatorAIOrchestrator()
-    final_result = orchestrator.run_attack_simulation(codeql_input_json)
+    # 수정된 Orchestrator는 이제 Libspear JSON을 직접 처리합니다.
+    final_result = orchestrator.run_attack_simulation(libspear_input_json)
     
     print("\n--- SIMULATION COMPLETE ---")
     print(f"Final Status: {final_result.status}")
