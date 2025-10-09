@@ -1,6 +1,7 @@
 import os
 import subprocess
 import argparse
+import sys
 from dotenv import load_dotenv
 from coverage.coverage_module import CovChecker
 
@@ -56,7 +57,8 @@ def run_interactive_fuzzing(js_files):
     if seed_file:
         args.append(seed_file)
 
-    subprocess.run(args)
+    payload = sys.stdin.read()
+    subprocess.run(args, input=payload, text=True)
 
 def main():
     parser = argparse.ArgumentParser(description="JavaScript Fuzzing Tool")

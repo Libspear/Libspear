@@ -11,7 +11,7 @@ from .llm_interface import LLMInterface
 class SandboxExecutor:
     def __init__(self, llm_interface: LLMInterface, coverage_cmd: Optional[list] = None, coverage_timeout: int = 10):
         self.llm = llm_interface
-        self.coverage_cmd = coverage_cmd or ["python", "main.py", "--mode", "interactive"]
+        self.coverage_cmd = coverage_cmd or ["python3", "main.py", "--mode", "interactive"]
         self.coverage_timeout = coverage_timeout
 
         current_file_dir = Path(__file__).resolve().parent

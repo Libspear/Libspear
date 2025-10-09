@@ -365,6 +365,24 @@ async function runBatchMode(fuzzer, ui, iterations) {
 async function runInteractiveMode(fuzzer, ui) {
     fuzzer.isRunning = true;
     fuzzer.stats.currentStage = 'interactive_ready';
+
+    if (!process.stdin.isTTY) {
+        let input = '';
+        process.stdin.on('data', (chunk) => {
+            input += chunk;
+        });
+        process.stdin.on('end', async () => {
+            await ui.sendInputToFuzzer(input.trim());
+            // Fuzzing and analysis is done, now print results and exit.
+            console.log('\nFuzzing completed!');
+            console.log(`Total executions: ${fuzzer.stats.totalExecs}`);
+            console.log(`Unique crashes: ${fuzzer.stats.uniqueCrashes.size}`);
+            console.log(`Current cov    : ${fuzzer.stats.currentCoverage.toFixed(2)}%`);
+            console.log(`Max coverage   : ${fuzzer.stats.maxCoverage.toFixed(2)}%`);
+            process.exit(0);
+        });
+        return;
+    }
     
     let displayInterval;
     let isExiting = false;

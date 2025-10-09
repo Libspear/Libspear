@@ -3,6 +3,7 @@ import json
 import os
 import re
 import pathlib
+import glob
 from typing import Dict, Any, List, Optional
 
 from .data_structures import VulnerabilityContext, AttackResult, AttackAttempt
@@ -88,6 +89,10 @@ Do not include destructive or executable shell commands. Keep variable names rea
 Output only the pseudocode file content, with no additional explanations.
 
 If possible, format it in the style of the original language, using function-like structures.
+
+**CRITICAL**: If a function is called that is not defined in the snippets (e.g., `sink2`), you MUST create an empty stub function for it to prevent crashes. For example: `function sink2(data) {{ /* Do nothing */ }}`.
+
+**Important**: If the code uses functions from built-in Node.js modules (e.g., `exec` from `child_process`), you MUST include the necessary `require` statement at the top of the script. For example: `const {{ exec }} = require('child_process');`.
 
 Do not include comments.
 
@@ -185,25 +190,65 @@ Also, for the functions generated in the pseudocode like this, be sure to export
         except Exception as e:
             print(f"Failed to save pseudocode file: {e}")
 
+    def _cleanup_corpus(self):
+        corpus_dir = pathlib.Path("coverage/corpus")
+        if corpus_dir.exists():
+            for f in corpus_dir.glob("crash_*.json"):
+                try:
+                    f.unlink()
+                except OSError as e:
+                    print(f"Error removing file {f}: {e}")
+
     def run_attack_simulation(self, libspear_json: Dict[str, Any]) -> AttackResult:
+        self._cleanup_corpus()
         context = self._parse_libspear_input(libspear_json)
         self._save_pseudocode_file(context)
 
         result = AttackResult(vulnerability_context=context, status="PENDING")
         last_attempt = None
+        last_coverage = None
 
         for i in range(self.max_retries):
             print(f"\n--- ATTEMPT {i+1}/{self.max_retries} ---")
-            payload = self.payload_generator.generate(context, last_attempt)
+            payload = self.payload_generator.generate(context, last_attempt, coverage_rate=last_coverage)
+            
+            # Get a list of crash files before the run
+            crash_files_before = set(glob.glob("coverage/corpus/crash_*.json"))
+
             sim_result = self.sandbox_executor.execute(payload, context)
-            analysis = self.result_analyzer.analyze(payload, sim_result.get("execution_log", ""), context)
+            
+            # Check for new crash files
+            crash_files_after = set(glob.glob("coverage/corpus/crash_*.json"))
+            new_crash_files = crash_files_after - crash_files_before
+
+            coverage_result = sim_result.get("coverage_result", {})
+            stderr = coverage_result.get("stderr", "").strip()
+            
+            is_successful = not stderr and not new_crash_files
+            analysis_reason = "Execution successful with no stderr and no new crashes."
+
+            if stderr:
+                analysis_reason = f"Execution failed with stderr: {stderr}"
+            elif new_crash_files:
+                try:
+                    latest_crash_file = max(new_crash_files, key=os.path.getctime)
+                    with open(latest_crash_file, 'r') as f:
+                        crash_data = json.load(f)
+                    crash_info = crash_data.get("crashInfo", {})
+                    func_name = crash_info.get("func", "unknown")
+                    error_message = crash_info.get("message", "unknown")
+                    analysis_reason = f"Fuzzer reported a crash in function '{func_name}': {error_message}"
+                except Exception as e:
+                    analysis_reason = f"Fuzzer reported a crash, but could not read details: {e}"
+
+            last_coverage = coverage_result.get("coverage_percent")
 
             attempt = AttackAttempt(
                 payload=payload,
                 timestamp=datetime.datetime.now().isoformat(),
-                is_successful=analysis.get("success", False),
+                is_successful=is_successful,
                 execution_log=sim_result.get("execution_log", ""),
-                analysis_reason=analysis.get("reason", "Unknown"),
+                analysis_reason=analysis_reason,
                 simulated_code=sim_result.get("simulated_code", "// Code not generated.")
             )
             result.attempts.append(attempt)
