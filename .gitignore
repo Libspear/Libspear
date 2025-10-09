@@ -9,3 +9,6 @@ env/
 
 # Ignore environment variable files
 .env
+
+# README 재작성 필요함
+README.md

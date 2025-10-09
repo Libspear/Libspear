@@ -6,7 +6,7 @@ def main():
     """메인 실행 함수"""
     load_dotenv()
 
-    input_file = "Libspear/report/report.json"
+    input_file = "C:\\Users\\uko\\Desktop\\mutAI\\report\\report.json"
     print(f"Loading analysis results from {input_file}...")
 
     try:

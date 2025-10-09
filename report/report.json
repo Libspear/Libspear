@@ -8,51 +8,31 @@
   "flows": [
     [
       {
-        "id": 111669149699,
-        "function": "main",
-        "filename": "index.ts",
-        "line": 12
-      },
-      {
-        "id": 111669149698,
-        "function": "source",
-        "filename": "index.ts",
-        "line": 7
-      },
-      {
-        "id": 111669149696,
-        "function": "mid",
-        "filename": "index.ts",
-        "line": 3
-      },
-      {
-        "id": 111669149702,
-        "function": "sink",
-        "filename": "sink.ts",
-        "line": 3
-      }
-    ],
-    [
-      {
-        "id": 111669149701,
+        "id": 111669149700,
         "function": ":program",
         "filename": "index.ts",
         "line": 1
       },
       {
-        "id": 111669149700,
-        "function": "newtest",
+        "id": 111669149698,
+        "function": "f2",
         "filename": "index.ts",
-        "line": 16
+        "line": 7
+      },
+      {
+        "id": 68719476751,
+        "function": ":program",
+        "filename": "index.ts",
+        "line": 11
       },
       {
         "id": 111669149696,
-        "function": "mid",
+        "function": "f1",
         "filename": "index.ts",
         "line": 3
       },
       {
-        "id": 111669149702,
+        "id": 111669149701,
         "function": "sink",
         "filename": "sink.ts",
         "line": 3
@@ -60,12 +40,11 @@
     ]
   ],
   "codes": {
+    "111669149696": "function f1(data: string) {\r\n  sink(data);\r\n}",
     "30064771087": "exec(data)",
-    "111669149701": ":program",
-    "111669149699": "function main() {\n  source();\n}",
-    "111669149700": "function newtest() {\n  mid(\"safe-data\");\n}",
-    "111669149698": "function source() {\n  const secret = \"secret-data\";\n  mid(secret);\n}",
-    "111669149696": "function mid(data: string) {\n  sink(data);\n}",
-    "111669149702": "function sink(data: string) {\n  exec(data);\n}"
+    "111669149701": "function sink(data: string) {\r\n  exec(data);\r\n}",
+    "111669149700": ":program",
+    "111669149698": "function f2(data: string) {\r\n  sink2(data);\r\n}",
+    "68719476751": ":program"
   }
 }
