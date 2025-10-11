@@ -11,7 +11,8 @@ from .llm_interface import LLMInterface
 class SandboxExecutor:
     def __init__(self, llm_interface: LLMInterface, coverage_cmd: Optional[list] = None, coverage_timeout: int = 10):
         self.llm = llm_interface
-        self.coverage_cmd = coverage_cmd or ["python3", "main.py", "--mode", "interactive"]
+        # fuzzer_runner를 모듈로 실행하도록 변경
+        self.base_coverage_cmd = coverage_cmd or ["python3", "-m", "coverage.fuzzer_runner", "--mode", "interactive"]
         self.coverage_timeout = coverage_timeout
 
         current_file_dir = Path(__file__).resolve().parent
@@ -58,10 +59,14 @@ Provide your response as a single JSON object with two keys: "simulated_code" an
         except Exception:
             return None
 
-    def _run_coverage_process(self, payload: str, cwd: Optional[str] = None) -> dict:
+    def _run_coverage_process(self, payload: str, pseudo_path: Optional[str] = None, cwd: Optional[str] = None) -> dict:
+        cmd = self.base_coverage_cmd[:]
+        if pseudo_path:
+            cmd.extend(["--file", pseudo_path])
+
         try:
             proc = subprocess.run(
-                self.coverage_cmd,
+                cmd,
                 input=payload,
                 stdout=subprocess.PIPE,
                 stderr=subprocess.PIPE,
@@ -117,7 +122,7 @@ Provide your response as a single JSON object with two keys: "simulated_code" an
                 "timestamp": time.time(),
             }
 
-    def execute(self, payload: str, context: VulnerabilityContext, coverage_cwd: Optional[str] = None) -> dict:
+    def execute(self, payload: str, context: VulnerabilityContext, pseudo_path: Optional[str] = None, coverage_cwd: Optional[str] = None) -> dict:
         print(f"SIMULATING EXECUTION FOR PAYLOAD VIA LLM: '{payload}'")
 
         prompt = self._create_prompt(payload, context)
@@ -134,7 +139,7 @@ Provide your response as a single JSON object with two keys: "simulated_code" an
             else:
                 simulated_execution_log = llm_response.strip()
 
-        coverage_result = self._run_coverage_process(payload, cwd=coverage_cwd)
+        coverage_result = self._run_coverage_process(payload, pseudo_path=pseudo_path, cwd=coverage_cwd)
 
         real_exec_log = coverage_result.get("stdout", "") or coverage_result.get("stderr", "")
         if not real_exec_log:

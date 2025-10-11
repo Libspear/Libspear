@@ -1,0 +1,13 @@
+services:
+  joern:
+    image: ghcr.io/joernio/joern:master
+    command:
+      ["joern", "--server", "--server-host", "0.0.0.0", "--server-port", "8080"]
+    working_dir: /joern
+    volumes:
+      - ./TARGET:/TARGET:rw # Mount your target code directory here
+      - ./rules:/rules:rw # Mount your custom rules directory here
+    ports:
+      - "8080:8080"
+    stdin_open: true
+    tty: true

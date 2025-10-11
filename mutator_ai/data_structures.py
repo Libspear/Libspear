@@ -10,6 +10,7 @@ class VulnerabilityContext:
     file_path: str
     function_name: str
     sink: str
+    sink_id: str
     known_weakness: List[str]
     code_context: Dict[str, str]
 
