@@ -90,7 +90,9 @@ async def main():
     if await run_joern():
         generated_reports = run_mutator_ai()
         if generated_reports:
-            generate_markdown_report(generated_reports, "Vulnerability_Report.md")
+            should_generate_report = os.getenv("GENERATE_FINAL_REPORT", "true").lower() == "true"
+            if should_generate_report:
+                generate_markdown_report(generated_reports, "Vulnerability_Report.md")
 
 if __name__ == "__main__":
     asyncio.run(main())

@@ -98,6 +98,8 @@
 
     # --- Output Settings ---
     MUTATOR_OUTPUT_PREFIX=report_index_mid
+    # 최종 Markdown 보고서 생성 여부 (true/false)
+    GENERATE_FINAL_REPORT=true
     ```
 
 ## 6. 실행 방법
