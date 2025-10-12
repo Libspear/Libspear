@@ -1,6 +1,6 @@
 
 from dataclasses import dataclass, field
-from typing import List, Dict, Any
+from typing import List, Dict, Any, Optional
 
 @dataclass
 class VulnerabilityContext:
@@ -16,13 +16,14 @@ class VulnerabilityContext:
 
 @dataclass
 class AttackAttempt:
-    """개별 공격 시도를 기록하는 데이터 클래스"""
     payload: str
     timestamp: str
-    is_successful: bool = False
-    execution_log: str = ""
-    analysis_reason: str = ""
-    simulated_code: str = "" # 시뮬레이션된 전체 코드를 저장
+    is_successful: bool
+    execution_log: str
+    analysis_reason: str
+    simulated_code: str
+    coverage_percent: Optional[float] = None
+
 
 @dataclass
 class AttackResult:

@@ -84,9 +84,8 @@ def run_mutator_ai():
             
     return generated_files
 
-async def main():
-    """전체 파이프라인을 실행합니다."""
-    load_dotenv()
+async def run_batch_mode():
+    """배치 모드로 전체 파이프라인을 실행합니다."""
     if await run_joern():
         generated_reports = run_mutator_ai()
         if generated_reports:
@@ -94,5 +93,77 @@ async def main():
             if should_generate_report:
                 generate_markdown_report(generated_reports, "Vulnerability_Report.md")
 
+async def run_interactive_mode():
+    """대화형 모드로 Mutator AI를 실행합니다."""
+    # 대화형 모드 시작 전, 항상 Joern 분석을 실행합니다.
+    if not await run_joern():
+        print("Halting due to Joern analysis failure.")
+        return
+
+    print("\n--- Starting Mutator AI in Interactive Mode ---")
+    load_dotenv()
+
+    report_dir = os.getenv("REPORT_DIR", "report")
+    input_file = os.path.join(report_dir, "report.json")
+    
+    try:
+        with open(input_file, 'r', encoding='utf-8') as f:
+            libspear_input_json = json.load(f)
+    except FileNotFoundError:
+        print(f"Error: {input_file} not found. Please run Joern analysis first.")
+        return
+    except json.JSONDecodeError:
+        print(f"Error: Could not decode JSON from {input_file}.")
+        return
+
+    orchestrator = MutatorAIOrchestrator()
+    
+    if isinstance(libspear_input_json, list) and libspear_input_json:
+        reports_list = libspear_input_json[0].get("reports", [])
+        if not reports_list:
+            print("No reports found in the input file.")
+            return
+        
+        # For simplicity, interactive mode will run on the first report.
+        # This can be extended to allow choosing a report.
+        print(f"Running interactive simulation for the first report out of {len(reports_list)}.")
+        report_to_process = reports_list[0]
+        output_file = f"interactive_report.json"
+        
+        final_result = await orchestrator.run_interactive_simulation(report_to_process, out_path=output_file)
+        
+        print("\n--- INTERACTIVE SIMULATION COMPLETE ---")
+        print(f"Final Status: {final_result.status}")
+        if final_result.successful_payload:
+            print(f"Successful Payload: {final_result.successful_payload}")
+            
+        should_generate_report = os.getenv("GENERATE_FINAL_REPORT", "true").lower() == "true"
+        if should_generate_report:
+            generate_markdown_report([output_file], "Vulnerability_Report_Interactive.md")
+
+    else:
+        print("Unsupported report format for interactive mode.")
+
+
+async def main():
+    """스크립트의 메인 진입점입니다."""
+    load_dotenv()
+    
+    parser = argparse.ArgumentParser(description="Run Mutator AI Fuzzer.")
+    parser.add_argument(
+        '--mode',
+        type=str,
+        choices=['batch', 'interactive'],
+        default='batch',
+        help='Execution mode: "batch" for automated runs, "interactive" for AI-driven session.'
+    )
+    args = parser.parse_args()
+
+    if args.mode == 'interactive':
+        await run_interactive_mode()
+    else: # batch
+        await run_batch_mode()
+
 if __name__ == "__main__":
+    import argparse
     asyncio.run(main())

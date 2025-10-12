@@ -274,6 +274,133 @@ Also, for the functions generated in the pseudocode like this, be sure to export
         self.save_report(result, out_path=out_path)
         return result
 
+    async def run_interactive_simulation(self, libspear_json: Dict[str, Any], out_path: Optional[str] = None) -> AttackResult:
+        self._cleanup_corpus()
+        context = self._parse_libspear_input(libspear_json)
+        pseudo_path = self._save_pseudocode_file(context)
+
+        result = AttackResult(vulnerability_context=context, status="PENDING")
+        last_attempt = None
+        max_coverage = 0.0
+        attempt_count = 0
+
+        while True:
+            attempt_count += 1
+            print(f"\n--- INTERACTIVE ATTEMPT {attempt_count} ---")
+
+            # Get coverage info to pass to payload generator
+            current_coverage_percent = last_attempt.coverage_percent if last_attempt else 0.0
+
+            payload = self.payload_generator.generate(context, last_attempt, coverage_rate=current_coverage_percent)
+
+            crash_files_before = set(glob.glob("coverage/corpus/crash_*.json"))
+            corpus_files_before = set(glob.glob("coverage/corpus/*.js"))
+
+            sim_result = self.sandbox_executor.execute(payload, context, pseudo_path=pseudo_path)
+
+            crash_files_after = set(glob.glob("coverage/corpus/crash_*.json"))
+            new_crash_files = crash_files_after - crash_files_before
+            
+            corpus_files_after = set(glob.glob("coverage/corpus/*.js"))
+            new_corpus_files = corpus_files_after - corpus_files_before
+
+            coverage_result = sim_result.get("coverage_result", {})
+            stderr = coverage_result.get("stderr", "").strip()
+            
+            is_successful = not stderr and not new_crash_files
+            analysis_reason = "Execution successful with no stderr and no new crashes."
+
+            if stderr:
+                analysis_reason = f"Execution failed with stderr: {stderr}"
+            elif new_crash_files:
+                # Crash analysis logic from batch mode
+                try:
+                    latest_crash_file = max(new_crash_files, key=os.path.getctime)
+                    with open(latest_crash_file, 'r') as f:
+                        crash_data = json.load(f)
+                    crash_info = crash_data.get("crashInfo", {})
+                    func_name = crash_info.get("func", "unknown")
+                    error_message = crash_info.get("message", "unknown")
+                    analysis_reason = f"Fuzzer reported a crash in function '{func_name}': {error_message}"
+                except Exception as e:
+                    analysis_reason = f"Fuzzer reported a crash, but could not read details: {e}"
+
+            current_coverage_percent = coverage_result.get("coverage_percent")
+            max_coverage = max(max_coverage, current_coverage_percent if current_coverage_percent is not None else 0.0)
+
+            attempt = AttackAttempt(
+                payload=payload,
+                timestamp=datetime.datetime.now().isoformat(),
+                is_successful=is_successful,
+                execution_log=sim_result.get("execution_log", ""),
+                analysis_reason=analysis_reason,
+                simulated_code=sim_result.get("simulated_code", "// Code not generated."),
+                coverage_percent=current_coverage_percent
+            )
+            result.attempts.append(attempt)
+
+            # In interactive mode, we always defer to the AI's decision.
+            print(f"ATTEMPT {attempt_count} ANALYSIS: {attempt.analysis_reason}")
+            last_attempt = attempt
+
+            # AI decision making
+            continue_fuzzing = await self._decide_next_step(result, max_coverage, new_corpus_files, new_crash_files)
+            if not continue_fuzzing:
+                # If the AI decides to stop, we check if the last attempt was considered a success.
+                if attempt.is_successful:
+                    result.status = "SUCCESS_CONFIRMED_BY_AI"
+                    result.successful_payload = payload
+                    print("\n--- Attack confirmed as SUCCESSFUL by AI ---")
+                else:
+                    result.status = "STOPPED_BY_AI"
+                    print("\n--- Fuzzing session stopped by AI decision ---")
+                break
+
+        if result.status == "PENDING":
+            result.status = "UNKNOWN_REASON"
+
+        self.save_report(result, out_path=out_path)
+        return result
+
+    async def _decide_next_step(self, current_result: AttackResult, max_coverage: float, new_corpus_files: set, new_crash_files: set) -> bool:
+        print("\n--- AI Decision Point ---")
+        last_attempt = current_result.attempts[-1]
+
+        summary = f"""
+        Fuzzing Status Summary:
+        - Total Attempts: {len(current_result.attempts)}
+        - Last Payload: `{last_attempt.payload}`
+        - Last Result: {'FAILED' if not last_attempt.is_successful else 'SUCCESS'}
+        - Reason: {last_attempt.analysis_reason}
+        - Current Coverage: {last_attempt.coverage_percent:.2f}%
+        - Max Coverage Achieved: {max_coverage:.2f}%
+        - New Corpus Files Found: {len(new_corpus_files)} ({list(new_corpus_files)})
+        - New Crashes Found: {len(new_crash_files)}
+        """
+
+        prompt = f"""
+        You are a security testing AI controlling a fuzzing loop.
+        Based on the summary below, should you continue fuzzing or stop?
+
+        {summary}
+
+        [Decision Criteria]
+        - STOP if you are confident the vulnerability has been successfully exploited (e.g., a crash indicates a potential exploit).
+        - STOP if you are stuck in a loop with no new coverage or findings for several attempts.
+        - CONTINUE if you are making progress (new coverage, new corpus files) or if you have a new strategy to try.
+
+        [Your Decision]
+        Respond with a single word: `CONTINUE` or `STOP`.
+        """
+        print(summary)
+        print("Asking AI for next step...")
+
+        response = self.llm_interface.generate_text(prompt, temperature=0.2)
+        decision = response.strip().upper()
+
+        print(f"AI decision: {decision}")
+        return "CONTINUE" in decision
+
     def save_report(self, result: AttackResult, out_path: Optional[str] = None) -> None:
         # MUTATOR_OUTPUT_PREFIX를 여기서 직접 사용하지 않고, out_path가 None일 경우의 기본값으로만 사용
         if out_path is None:
