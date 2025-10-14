@@ -7,8 +7,8 @@ from coverage.coverage_module import CovChecker
 load_dotenv()
 
 TARGET_DIR = os.getenv("TARGET_DIR")
-FUZZER_JS = os.path.join(os.path.dirname(__file__), "coverage", "core", "fuzzer_interface.js")
-MUTATOR_PY = os.path.join(os.path.dirname(__file__), "coverage", "core", "mutator.py")
+FUZZER_JS = os.path.join(os.path.dirname(__file__), "core", "fuzzer_interface.js")
+MUTATOR_PY = os.path.join(os.path.dirname(__file__), "core", "mutator.py")
 
 def run_batch_fuzzing(js_files, max_iterations=1000):
     for js_file in js_files:

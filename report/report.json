@@ -1,50 +1,92 @@
-{
-  "sink": {
-    "id": 30064771087,
-    "filename": "sink.ts",
-    "name": "exec",
-    "line": 4
-  },
-  "flows": [
-    [
-      {
-        "id": 111669149700,
-        "function": ":program",
-        "filename": "index.ts",
-        "line": 1
-      },
-      {
-        "id": 111669149698,
-        "function": "f2",
-        "filename": "index.ts",
-        "line": 7
-      },
-      {
-        "id": 68719476751,
-        "function": ":program",
-        "filename": "index.ts",
-        "line": 11
-      },
-      {
-        "id": 111669149696,
-        "function": "f1",
-        "filename": "index.ts",
-        "line": 3
-      },
-      {
-        "id": 111669149701,
-        "function": "sink",
-        "filename": "sink.ts",
-        "line": 3
-      }
-    ]
-  ],
-  "codes": {
-    "111669149696": "function f1(data: string) {\r\n  sink(data);\r\n}",
-    "30064771087": "exec(data)",
-    "111669149701": "function sink(data: string) {\r\n  exec(data);\r\n}",
-    "111669149700": ":program",
-    "111669149698": "function f2(data: string) {\r\n  sink2(data);\r\n}",
-    "68719476751": ":program"
-  }
-}
+[
+    {
+        "reports": [
+            {
+                "sink": {
+                    "id": 30064771087,
+                    "filename": "sink.ts",
+                    "name": "exec",
+                    "line": 4
+                },
+                "flows": [
+                    [
+                        {
+                            "id": 111669149700,
+                            "function": ":program",
+                            "filename": "index.ts",
+                            "line": 1
+                        },
+                        {
+                            "id": 111669149698,
+                            "function": "f2",
+                            "filename": "index.ts",
+                            "line": 7
+                        },
+                        {
+                            "id": 68719476751,
+                            "function": ":program",
+                            "filename": "index.ts",
+                            "line": 11
+                        },
+                        {
+                            "id": 111669149696,
+                            "function": "f1",
+                            "filename": "index.ts",
+                            "line": 3
+                        },
+                        {
+                            "id": 111669149701,
+                            "function": "sink",
+                            "filename": "sink.ts",
+                            "line": 3
+                        }
+                    ]
+                ],
+                "codes": {
+                    "111669149696": "function f1(data: string) {\n  sink(data);\n}",
+                    "30064771087": "exec(data)",
+                    "111669149701": "function sink(data: string) {\n  exec(data);\n}",
+                    "111669149700": ":program",
+                    "111669149698": "function f2(data: string) {\n  sink2(data);\n}",
+                    "68719476751": ":program"
+                }
+            },
+            {
+                "sink": {
+                    "id": 30064771088,
+                    "filename": "sink.ts",
+                    "name": "exec",
+                    "line": 8
+                },
+                "flows": [
+                    [
+                        {
+                            "id": 111669149700,
+                            "function": ":program",
+                            "filename": "index.ts",
+                            "line": 1
+                        },
+                        {
+                            "id": 111669149698,
+                            "function": "f2",
+                            "filename": "index.ts",
+                            "line": 7
+                        },
+                        {
+                            "id": 111669149703,
+                            "function": "sink2",
+                            "filename": "sink.ts",
+                            "line": 7
+                        }
+                    ]
+                ],
+                "codes": {
+                    "30064771088": "exec(data)",
+                    "111669149700": ":program",
+                    "111669149698": "function f2(data: string) {\n  sink2(data);\n}",
+                    "111669149703": "function sink2(data: string) {\n  exec(data);\n}"
+                }
+            }
+        ]
+    }
+]

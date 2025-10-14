@@ -1,4 +1,5 @@
 import json
+import os
 from dotenv import load_dotenv
 from mutator_ai.orchestrator import MutatorAIOrchestrator
 
@@ -6,7 +7,10 @@ def main():
     """메인 실행 함수"""
     load_dotenv()
 
-    input_file = "/home/oxqnd/ukoxqnd/mutAI/report/report.json"
+    report_dir = os.getenv("REPORT_DIR", "report")
+    input_file = os.path.join(report_dir, "report.json")
+    output_prefix = os.getenv("MUTATOR_OUTPUT_PREFIX", "report_index_mid")
+
     print(f"Loading analysis results from {input_file}...")
 
     try:
@@ -21,13 +25,26 @@ def main():
 
     print("Starting Mutator AI Attack Simulation...")
     orchestrator = MutatorAIOrchestrator()
-    # 수정된 Orchestrator는 이제 Libspear JSON을 직접 처리합니다.
-    final_result = orchestrator.run_attack_simulation(libspear_input_json)
+
+    if isinstance(libspear_input_json, list) and libspear_input_json:
+        reports_list = libspear_input_json[0].get("reports", [])
+        for i, report in enumerate(reports_list):
+            print(f"\n--- Processing Report {i+1}/{len(reports_list)} ---")
+            output_file = f"{output_prefix}_{i+1}.json"
+            final_result = orchestrator.run_attack_simulation(report, out_path=output_file)
     
-    print("\n--- SIMULATION COMPLETE ---")
-    print(f"Final Status: {final_result.status}")
-    if final_result.successful_payload:
-        print(f"Successful Payload: {final_result.successful_payload}")
+            print("\n--- SIMULATION COMPLETE ---")
+            print(f"Final Status: {final_result.status}")
+            if final_result.successful_payload:
+                print(f"Successful Payload: {final_result.successful_payload}")
+
+    else:
+        # Original behavior if the format is not the new nested one
+        final_result = orchestrator.run_attack_simulation(libspear_input_json)
+        print("\n--- SIMULATION COMPLETE ---")
+        print(f"Final Status: {final_result.status}")
+        if final_result.successful_payload:
+            print(f"Successful Payload: {final_result.successful_payload}")
 
 if __name__ == "__main__":
     main()
