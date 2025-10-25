@@ -18,11 +18,11 @@ object ReportGenerator {
     val sinkCalls = cpg.call.where(_.nameExact(
       List(
         "exec", "system", "popen", "Runtime.exec", "ProcessBuilder.start",
-        "FileWriter", "FileOutputStream", "Files.write", "BufferedWriter.write",
+        "writeFileSync", "createWriteStream", "Files.write", "BufferedWriter.write",
         "send", "sendBytes", "sendMessage", "Socket.write", "OutputStream.write",
-        "executeQuery", "executeUpdate", "prepareStatement", "createStatement",
-        "ObjectOutputStream.writeObject", "HttpURLConnection.connect", "URLConnection.getOutputStream",
-        "fork", "spawn", "execvp"
+        "executeQuery", "executeUpdate", "prepareStatement", "createStatement", "all",
+        "ObjectOutputStream.writeObject", "HttpURLConnection.connect", "URLConnection.getOutputStream", "get",
+        "fork", "spawn", "execvp", "parse"
       )*
     )).toList
 

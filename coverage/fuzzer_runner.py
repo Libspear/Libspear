@@ -15,9 +15,13 @@ def run_batch_fuzzing(js_files, max_iterations=1000):
         print(f"Batch fuzzing {js_file}")
 
         seed_file = None
-        seed_path = os.path.join(os.path.dirname(js_file), "seed.txt")
-        if os.path.exists(seed_path):
-            seed_file = seed_path
+        base_name = os.path.splitext(os.path.basename(js_file))[0]
+        specific_seed = os.path.join(os.path.dirname(js_file), f"seed_{base_name}.txt")
+        default_seed = os.path.join(os.path.dirname(js_file), "seed.txt")
+        if os.path.exists(specific_seed):
+            seed_file = specific_seed
+        elif os.path.exists(default_seed):
+            seed_file = default_seed
 
         args = ["node", FUZZER_JS, js_file, MUTATOR_PY, "--batch", str(max_iterations)]
         if seed_file:
@@ -48,9 +52,13 @@ def run_interactive_fuzzing(js_files):
     print("Ctrl+C로 종료할 수 있습니다.")
 
     seed_file = None
-    seed_path = os.path.join(os.path.dirname(js_file), "seed.txt")
-    if os.path.exists(seed_path):
-        seed_file = seed_path
+    base_name = os.path.splitext(os.path.basename(js_file))[0]
+    specific_seed = os.path.join(os.path.dirname(js_file), f"seed_{base_name}.txt")
+    default_seed = os.path.join(os.path.dirname(js_file), "seed.txt")
+    if os.path.exists(specific_seed):
+        seed_file = specific_seed
+    elif os.path.exists(default_seed):
+        seed_file = default_seed
 
     args = ["node", FUZZER_JS, js_file, MUTATOR_PY, "--interactive"]
     if seed_file:

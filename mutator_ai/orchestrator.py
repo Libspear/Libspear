@@ -189,10 +189,122 @@ Also, for the functions generated in the pseudocode like this, be sure to export
             with open(pseudo_file_path, "w", encoding="utf-8") as f:
                 f.write(pseudo_code)
             print(f"Pseudocode saved to {pseudo_file_path}")
+            self._create_seed_file(context, pseudo_file_path)
             return str(pseudo_file_path)
         except Exception as e:
             print(f"Failed to save pseudocode file: {e}")
             return None
+
+    def _create_seed_file(self, context: VulnerabilityContext, pseudo_file_path: pathlib.Path) -> Optional[str]:
+        param_names = self._extract_parameter_names(context)
+        param_count = max(1, len(param_names))
+        seed_content = self._generate_seed_via_llm(context, param_names)
+        if not seed_content:
+            seed_content = self._determine_seed_content(context, param_names)
+        if not seed_content:
+            return None
+
+        seed_filename = f"seed_{pseudo_file_path.stem}.txt"
+        seed_path = pseudo_file_path.with_name(seed_filename)
+        try:
+            with open(seed_path, "w", encoding="utf-8") as seed_file:
+                seed_file.write(seed_content)
+            print(f"Seed input saved to {seed_path}")
+            return str(seed_path)
+        except OSError as e:
+            print(f"Failed to write seed file: {e}")
+            return None
+
+    def _generate_seed_via_llm(self, context: VulnerabilityContext, param_names: List[str]) -> Optional[str]:
+        param_count = max(1, len(param_names))
+        pseudo = context.code_context.get("pseudocode", "")
+        weakness = ", ".join(context.known_weakness or [])
+        function_name = context.function_name or "unknown_function"
+
+        if param_count == 1:
+            param_instructions = "Provide a single string input."
+        else:
+            param_instructions = f"Provide exactly {param_count} arguments separated by '||' (e.g., value1||value2||value3)."
+
+        param_list = ", ".join(param_names) if param_names else "input"
+        array_params = [name for name in param_names if self._param_expects_array(name)]
+        array_instruction = ""
+        if array_params:
+            array_instruction = (
+                "\n4. For parameters likely expecting arrays "
+                f"({', '.join(array_params)}), emit a JSON array literal in that position (e.g., [\"-c\",\"echo ok\"])."
+            )
+
+        prompt = f"""
+You are assisting with security fuzzing.
+We need an initial input seed that is likely to explore the vulnerability.
+
+- Vulnerability Type(s): {weakness or "unknown"}
+- Target Function: {function_name}
+- Parameters: {param_list}
+- Code Snippet:
+{pseudo}
+
+Rules:
+1. {param_instructions}
+2. Avoid placeholders like 'input' or 'test'; use meaningful values.
+3. Do not add explanations or quotes, return only the raw payload text.{array_instruction}
+"""
+        try:
+            response = self.llm_interface.generate_text(prompt, temperature=0.2)
+            seed = self._extract_codeblock_or_full(response).strip()
+            if seed:
+                return seed
+        except Exception as e:
+            print(f"Failed to get seed from LLM: {e}")
+        return None
+
+    def _determine_seed_content(self, context: VulnerabilityContext, param_names: List[str]) -> Optional[str]:
+        if not param_names:
+            return "fuzz-input"
+
+        tokens = []
+        for idx, name in enumerate(param_names):
+            if self._param_expects_array(name):
+                tokens.append(f'["arg{idx+1}"]')
+            else:
+                tokens.append(f"arg{idx+1}")
+
+        if len(tokens) == 1:
+            return tokens[0]
+        return "||".join(tokens)
+
+    def _extract_parameter_names(self, context: VulnerabilityContext) -> List[str]:
+        pseudocode = context.code_context.get("pseudocode", "") or ""
+        function_name = context.function_name or ""
+        if not pseudocode or not function_name:
+            return []
+
+        patterns = [
+            rf"function\s+{re.escape(function_name)}\s*\(([^)]*)\)",
+            rf"{re.escape(function_name)}\s*=\s*\(([^)]*)\)\s*=>",
+        ]
+
+        for pattern in patterns:
+            match = re.search(pattern, pseudocode)
+            if match:
+                params = []
+                for part in match.group(1).split(","):
+                    param = part.strip()
+                    if not param:
+                        continue
+                    param = param.split("=")[0].strip()
+                    if param:
+                        params.append(param)
+                if params:
+                    return params
+        return []
+
+    @staticmethod
+    def _param_expects_array(name: str) -> bool:
+        if not name:
+            return False
+        return bool(re.search(r"(args?|list|array|items|values|options|commands|parameters)", name, re.IGNORECASE))
 
     def _cleanup_corpus(self):
         corpus_dir_name = os.getenv("CORPUS_DIR", "coverage/corpus")
@@ -203,6 +315,15 @@ Also, for the functions generated in the pseudocode like this, be sure to export
                     f.unlink()
                 except OSError as e:
                     print(f"Error removing file {f}: {e}")
+
+    @staticmethod
+    def _normalize_coverage(value: Any) -> float:
+        if value is None:
+            return 0.0
+        try:
+            return float(value)
+        except (TypeError, ValueError):
+            return 0.0
 
     def run_attack_simulation(self, libspear_json: Dict[str, Any], out_path: Optional[str] = None) -> AttackResult:
         self._cleanup_corpus()
@@ -246,7 +367,7 @@ Also, for the functions generated in the pseudocode like this, be sure to export
                 except Exception as e:
                     analysis_reason = f"Fuzzer reported a crash, but could not read details: {e}"
 
-            last_coverage = coverage_result.get("coverage_percent")
+            last_coverage = self._normalize_coverage(coverage_result.get("coverage_percent"))
 
             attempt = AttackAttempt(
                 payload=payload,
@@ -254,7 +375,8 @@ Also, for the functions generated in the pseudocode like this, be sure to export
                 is_successful=is_successful,
                 execution_log=sim_result.get("execution_log", ""),
                 analysis_reason=analysis_reason,
-                simulated_code=sim_result.get("simulated_code", "// Code not generated.")
+                simulated_code=sim_result.get("simulated_code", "// Code not generated."),
+                coverage_percent=last_coverage
             )
             result.attempts.append(attempt)
 
@@ -289,7 +411,7 @@ Also, for the functions generated in the pseudocode like this, be sure to export
             print(f"\n--- INTERACTIVE ATTEMPT {attempt_count} ---")
 
             # Get coverage info to pass to payload generator
-            current_coverage_percent = last_attempt.coverage_percent if last_attempt else 0.0
+            current_coverage_percent = self._normalize_coverage(last_attempt.coverage_percent if last_attempt else 0.0)
 
             payload = self.payload_generator.generate(context, last_attempt, coverage_rate=current_coverage_percent)
 
@@ -325,8 +447,8 @@ Also, for the functions generated in the pseudocode like this, be sure to export
                 except Exception as e:
                     analysis_reason = f"Fuzzer reported a crash, but could not read details: {e}"
 
-            current_coverage_percent = coverage_result.get("coverage_percent")
-            max_coverage = max(max_coverage, current_coverage_percent if current_coverage_percent is not None else 0.0)
+            current_coverage_percent = self._normalize_coverage(coverage_result.get("coverage_percent"))
+            max_coverage = max(max_coverage, current_coverage_percent)
 
             attempt = AttackAttempt(
                 payload=payload,
@@ -365,6 +487,8 @@ Also, for the functions generated in the pseudocode like this, be sure to export
     async def _decide_next_step(self, current_result: AttackResult, max_coverage: float, new_corpus_files: set, new_crash_files: set) -> bool:
         print("\n--- AI Decision Point ---")
         last_attempt = current_result.attempts[-1]
+        attempt_coverage = self._normalize_coverage(last_attempt.coverage_percent)
+        max_coverage = self._normalize_coverage(max_coverage)
 
         summary = f"""
         Fuzzing Status Summary:
@@ -372,7 +496,7 @@ Also, for the functions generated in the pseudocode like this, be sure to export
         - Last Payload: `{last_attempt.payload}`
         - Last Result: {'FAILED' if not last_attempt.is_successful else 'SUCCESS'}
         - Reason: {last_attempt.analysis_reason}
-        - Current Coverage: {last_attempt.coverage_percent:.2f}%
+        - Current Coverage: {attempt_coverage:.2f}%
         - Max Coverage Achieved: {max_coverage:.2f}%
         - New Corpus Files Found: {len(new_corpus_files)} ({list(new_corpus_files)})
         - New Crashes Found: {len(new_crash_files)}

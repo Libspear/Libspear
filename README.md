@@ -111,3 +111,21 @@ python3 run.py
 ```
 
 실행이 완료되면, 시뮬레이션 중간 결과물인 `report_index_mid_*.json` 파일들과 함께, 최종적으로 분석 내용이 정리된 **`Vulnerability_Report.md`** 파일이 루트 디렉토리에 생성됩니다.
+
+## 7. 최근 개선 사항과 알려진 한계
+
+- **동적 초기 시드 생성 (`mutator_ai/orchestrator.py`)**
+  - 의사 코드에서 함수 인자를 추출해 LLM이 직접 상황에 맞는 시드 입력을 작성하도록 프롬프트를 개선했습니다.
+  - 인자 이름에 `args`, `list` 등이 포함되면 배열 리터럴을 요구하도록 규칙을 포함했습니다.
+
+- **퍼저 입력 정규화 로직 강화 (`coverage/core/fuzzer.js`)**
+  - 대상 함수의 파라미터 시그니처를 분석해 문자열·배열 인자를 자동으로 변환합니다.
+  - `spawn`류 함수의 두 번째 인자를 배열로 강제하는 기존 하드코딩을 제거하고, 모든 함수에 공통적으로 적용되는 정규화 규칙으로 대체했습니다.
+
+- **Mutator/페이로드 후처리 (`coverage/core/mutator.py`, `mutator_ai/payload_generator.py`)**
+  - 파이프 입력이 들어오면 인터랙티브 안내문 없이 원본 페이로드를 그대로 전달합니다.
+  - LLM 응답에서 감싸진 백틱/따옴표를 제거하고, 다중 인자 시 `arg1||arg2` 형식을 강제합니다.
+
+- **성공/실패 보고서 현황 (`interactive_report_*.json`)**
+  - `interactive_report_1`, `4`, `6`, `7`은 AI가 성공으로 확정했습니다.
+  - `interactive_report_2` (spawn ENOENT), `interactive_report_3` (권한 오류), `interactive_report_5` (잘못된 JSON)은 입력 전처리 및 환경 제약으로 `STOPPED_BY_AI` 상태로 남아 있습니다. 후속 검증 시에는 해당 페이로드를 참고해 별도의 시드나 권한 조정을 준비해야 합니다.

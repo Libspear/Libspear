@@ -88,6 +88,19 @@ class FuzzerCore {
     async init(targetJSPath, mutatorPyPath, seedFilePath) {
         this.targetFilePath = path.resolve(targetJSPath);
         delete require.cache[require.resolve(this.targetFilePath)];
+        if (typeof global.db === 'undefined') {
+            global.db = {
+                all(query, params, cb) {
+                    if (typeof params === 'function') {
+                        cb = params;
+                        params = [];
+                    }
+                    if (typeof cb === 'function') {
+                        cb(null, []);
+                    }
+                }
+            };
+        }
         this.targetModule = require(this.targetFilePath);
         this.mutatorPyPath = mutatorPyPath || '';
         this.session = new inspector.Session();
@@ -206,7 +219,13 @@ class FuzzerCore {
         let crashInfo = null;
         for (const funcName of exportedFuncs) {
             try {
-                const res = this.targetModule[funcName](input);
+                const targetFn = this.targetModule[funcName];
+                const paramNames = this._extractParamNames(targetFn);
+                const expectedArgs = Math.max(1, paramNames.length || (typeof targetFn.length === 'number' ? targetFn.length : 0));
+                const preparedArgs = this._prepareArguments(input, expectedArgs, paramNames);
+                const coercedArgs = this._coerceArguments(funcName, preparedArgs, expectedArgs, paramNames);
+
+                const res = targetFn(...coercedArgs);
                 if (res && typeof res.then === 'function') {
                     await Promise.race([res, new Promise((_, rej) => setTimeout(() => rej(new Error('function timeout')), timeoutMs))]).catch(e => { throw e; });
                 }
@@ -225,6 +244,133 @@ class FuzzerCore {
         const covResult = await this._takePreciseCoverage();
         const cov = this._extractCoverage(covResult);
         return Object.assign({ crashed, crashInfo, coverageData: covResult }, cov);
+    }
+
+    _prepareArguments(rawInput, expectedArgs, paramNames = []) {
+        const args = [];
+        const input = rawInput ?? '';
+
+        if (expectedArgs <= 1) {
+            return [this._coerceToken(input, paramNames[0])];
+        }
+
+        if (typeof input === 'string') {
+            const trimmed = input.trim();
+            let parsed = null;
+            if ((trimmed.startsWith('[') && trimmed.endsWith(']')) || (trimmed.startsWith('{') && trimmed.endsWith('}'))) {
+                try {
+                    parsed = JSON.parse(trimmed);
+                } catch (e) {
+                    parsed = null;
+                }
+            }
+
+            if (Array.isArray(parsed)) {
+                args.push(...parsed);
+            } else if (parsed && typeof parsed === 'object') {
+                args.push(...Object.values(parsed));
+            }
+
+            if (!args.length) {
+                const splitByNewline = trimmed.split(/\r?\n/).filter(Boolean);
+                if (splitByNewline.length >= expectedArgs) {
+                    args.push(...splitByNewline.slice(0, expectedArgs));
+                } else {
+                    const splitByDelimiter = trimmed.split(/\s*(?:\|\||\||::)\s*/).filter(Boolean);
+                    if (splitByDelimiter.length >= expectedArgs) {
+                        args.push(...splitByDelimiter.slice(0, expectedArgs));
+                    }
+                }
+            }
+        }
+
+        while (args.length < expectedArgs) {
+            args.push(input);
+        }
+
+        const limited = args.slice(0, expectedArgs);
+        return limited.map((value, idx) => this._coerceToken(value, paramNames[idx]));
+    }
+
+    _coerceArguments(funcName, preparedArgs, expectedArgs, paramNames = []) {
+        const normalized = Array.isArray(preparedArgs)
+            ? preparedArgs.slice(0, expectedArgs)
+            : [preparedArgs];
+
+        while (normalized.length < expectedArgs) {
+            normalized.push('');
+        }
+
+        for (let i = 0; i < expectedArgs; i++) {
+            const name = paramNames[i] || '';
+            if (this._isArrayParam(name)) {
+                if (!Array.isArray(normalized[i])) {
+                    if (typeof normalized[i] === 'string') {
+                        const parts = normalized[i].split(',').map(v => v.trim()).filter(Boolean);
+                        if (parts.length > 1) {
+                            normalized[i] = parts;
+                        } else {
+                            const whites = normalized[i].split(/\s+/).filter(Boolean);
+                            normalized[i] = whites.length ? whites : [normalized[i]];
+                        }
+                    } else if (normalized[i] === undefined || normalized[i] === null) {
+                        normalized[i] = [];
+                    } else {
+                        normalized[i] = [normalized[i]];
+                    }
+                }
+            } else if (Array.isArray(normalized[i])) {
+                normalized[i] = normalized[i][0] ?? '';
+            }
+        }
+
+        return normalized;
+    }
+
+    _coerceToken(value, paramName = '') {
+        if (value === undefined || value === null) return value;
+        if (typeof value !== 'string') return value;
+        const trimmed = value.trim();
+        if (!trimmed.length) return trimmed;
+        if (this._isArrayParam(paramName)) {
+            if (trimmed.startsWith('[') && trimmed.endsWith(']')) {
+                try {
+                    const parsed = JSON.parse(trimmed);
+                    if (Array.isArray(parsed)) return parsed;
+                } catch (e) {}
+            }
+            if (trimmed.includes(',')) {
+                return trimmed.split(',').map(v => v.trim()).filter(Boolean);
+            }
+            return trimmed.split(/\s+/).filter(Boolean);
+        }
+        return trimmed;
+    }
+
+    _extractParamNames(targetFn) {
+        if (typeof targetFn !== 'function') return [];
+        const src = targetFn.toString().replace(/\s+/g, ' ');
+        const patterns = [
+            /^function\s*[^(]*\(([^)]*)\)/,
+            /^\(([^)]*)\)\s*=>/,
+            /^[^(]*\(([^)]*)\)\s*\{/
+        ];
+        for (const pattern of patterns) {
+            const match = src.match(pattern);
+            if (match && match[1] !== undefined) {
+                return match[1]
+                    .split(',')
+                    .map(p => p.trim())
+                    .filter(Boolean)
+                    .map(p => p.split('=')[0].trim().replace(/\/\*.*?\*\//g, ''));
+            }
+        }
+        return [];
+    }
+
+    _isArrayParam(name) {
+        if (!name) return false;
+        return /(args?|list|array|items|values|options|commands|parameters)/i.test(name);
     }
 
     async startFuzzing(maxIterations = 1000, updateCallback = () => {}) {

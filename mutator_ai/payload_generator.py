@@ -1,4 +1,5 @@
-from typing import Optional
+import re
+from typing import Optional, List
 from .llm_interface import LLMInterface
 from .data_structures import VulnerabilityContext, AttackAttempt
 
@@ -14,7 +15,21 @@ class PayloadGenerator:
     ) -> str:
         prompt = self._build_prompt(context, previous_attempt, coverage_rate)
         payload = self.llm.generate_text(prompt, temperature=0.4)
-        return payload.strip()
+        return self._sanitize_payload(payload)
+
+    def _sanitize_payload(self, payload: str) -> str:
+        if not payload:
+            return ""
+        cleaned = payload.strip()
+        # Remove surrounding quotes/backticks if they come in pairs
+        for quote in ("```", "'''", '"""'):
+            if cleaned.startswith(quote) and cleaned.endswith(quote):
+                cleaned = cleaned[len(quote):-len(quote)].strip()
+        if (cleaned.startswith("`") and cleaned.endswith("`")) or (cleaned.startswith("'") and cleaned.endswith("'")) or (cleaned.startswith('"') and cleaned.endswith('"')):
+            cleaned = cleaned[1:-1].strip()
+        # Collapse newlines
+        cleaned = cleaned.replace("\r", "").strip()
+        return cleaned
 
     def _build_prompt(
         self,
@@ -22,12 +37,31 @@ class PayloadGenerator:
         previous_attempt: Optional[AttackAttempt],
         coverage_rate: Optional[float]
     ) -> str:
+        param_names = self._extract_param_names(context)
+        param_count = max(1, len(param_names))
+        param_list = ", ".join(param_names) if param_names else "input"
+
+        if param_count == 1:
+            input_format_instruction = "Return a single string."
+        else:
+            input_format_instruction = f"Return exactly {param_count} arguments separated by '||' (e.g., arg1||arg2)."
+
+        array_params = [name for name in param_names if self._param_expects_array(name)]
+        array_instruction = ""
+        if array_params:
+            array_instruction = (
+                f"\n- For array-like parameters ({', '.join(array_params)}), place a JSON array literal at that position (e.g., [\"-c\",\"echo hi\"])."
+            )
+
         prompt = f"""You are an expert security researcher specializing in code analysis and exploit generation. Your task is to create a malicious input value that triggers a vulnerability.
 
 [Vulnerability Analysis]
 - Vulnerability Type: {context.known_weakness[0]}
 - Language: {context.language}
 - Sink Function: `{context.sink}` which is known to be vulnerable.
+[Function Parameters]
+- Parameters: {param_list}
+- {input_format_instruction}{array_instruction}
 
 [Code Analysis]
 Here is the relevant code showing the data flow to the sink:
@@ -70,3 +104,35 @@ Analyze the failure and generate a new, improved malicious input string that add
 Based on your analysis, provide ONLY the malicious string input. Do not wrap it in code blocks or provide any explanation.
 """
         return prompt
+
+    def _extract_param_names(self, context: VulnerabilityContext) -> List[str]:
+        pseudocode = context.code_context.get("pseudocode", "") or ""
+        function_name = context.function_name or ""
+        if not pseudocode or not function_name:
+            return []
+
+        patterns = [
+            rf"function\s+{re.escape(function_name)}\s*\(([^)]*)\)",
+            rf"{re.escape(function_name)}\s*=\s*\(([^)]*)\)\s*=>",
+        ]
+
+        for pattern in patterns:
+            match = re.search(pattern, pseudocode)
+            if match:
+                params = []
+                for part in match.group(1).split(","):
+                    param = part.strip()
+                    if not param:
+                        continue
+                    param = param.split("=")[0].strip()
+                    if param:
+                        params.append(param)
+                if params:
+                    return params
+        return []
+
+    @staticmethod
+    def _param_expects_array(name: str) -> bool:
+        if not name:
+            return False
+        return bool(re.search(r"(args?|list|array|items|values|options|commands|parameters)", name, re.IGNORECASE))

@@ -124,22 +124,47 @@ async def run_interactive_mode():
             print("No reports found in the input file.")
             return
         
-        # For simplicity, interactive mode will run on the first report.
-        # This can be extended to allow choosing a report.
-        print(f"Running interactive simulation for the first report out of {len(reports_list)}.")
-        report_to_process = reports_list[0]
-        output_file = f"interactive_report.json"
-        
-        final_result = await orchestrator.run_interactive_simulation(report_to_process, out_path=output_file)
-        
-        print("\n--- INTERACTIVE SIMULATION COMPLETE ---")
-        print(f"Final Status: {final_result.status}")
-        if final_result.successful_payload:
-            print(f"Successful Payload: {final_result.successful_payload}")
+        print("Please select a vulnerability to test:")
+        for i, report in enumerate(reports_list):
+            sink = report.get("sink", {})
+            print(f"  {i+1}: {sink.get('name')} in {sink.get('filename')}:{sink.get('line')}")
+
+        while True:
+            selection_input = input(f"Enter numbers (e.g., 1,3,5) or 'all' (1-{len(reports_list)}): ").strip().lower()
             
-        should_generate_report = os.getenv("GENERATE_FINAL_REPORT", "true").lower() == "true"
-        if should_generate_report:
-            generate_markdown_report([output_file], "Vulnerability_Report_Interactive.md")
+            if selection_input == "all":
+                indices_to_process = list(range(len(reports_list)))
+                break
+            else:
+                try:
+                    selected_numbers = [int(s.strip()) for s in selection_input.split(',')]
+                    indices_to_process = []
+                    for num in selected_numbers:
+                        if 1 <= num <= len(reports_list):
+                            indices_to_process.append(num - 1) # Convert to 0-based index
+                        else:
+                            print(f"Invalid number: {num}. Please enter numbers between 1 and {len(reports_list)}).")
+                            indices_to_process = [] # Clear selection if any invalid number
+                            break
+                    if indices_to_process: # If valid numbers were entered
+                        break
+                except ValueError:
+                    print("Invalid input. Please enter comma-separated numbers or 'all'.")
+
+        for index in indices_to_process:
+            report_to_process = reports_list[index]
+            output_file = f"interactive_report_{index+1}.json" # Modify output file name to be unique
+            
+            final_result = await orchestrator.run_interactive_simulation(report_to_process, out_path=output_file)
+            
+            print(f"\n--- INTERACTIVE SIMULATION COMPLETE for report {index+1} ---")
+            print(f"Final Status: {final_result.status}")
+            if final_result.successful_payload:
+                print(f"Successful Payload: {final_result.successful_payload}")
+                
+            should_generate_report = os.getenv("GENERATE_FINAL_REPORT", "true").lower() == "true"
+            if should_generate_report:
+                generate_markdown_report([output_file], f"Vulnerability_Report_Interactive_{index+1}.md")
 
     else:
         print("Unsupported report format for interactive mode.")

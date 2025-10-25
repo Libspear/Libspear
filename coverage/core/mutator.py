@@ -71,13 +71,24 @@ def interactive_mode():
     return current_input
 
 def mutate(input_str: str) -> str:
-    return mutate_string(input_str)
+    return input_str
+
+def _read_all_from_stdin() -> str:
+    if sys.stdin is None:
+        return ""
+    try:
+        return sys.stdin.read()
+    except Exception:
+        return ""
+
 
 if __name__ == "__main__":
     if len(sys.argv) > 1:
-        # 명령행 인자가 있으면 기존 방식
         input_str = sys.argv[1]
         print(mutate(input_str))
     else:
-        # 인자가 없으면 대화형 모드
-        interactive_mode()
+        if sys.stdin is not None and not sys.stdin.isatty():
+            buffered_input = _read_all_from_stdin().strip()
+            print(mutate(buffered_input))
+        else:
+            interactive_mode()
